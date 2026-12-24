@@ -62,17 +62,20 @@ button{font:inherit;border-radius:8px;cursor:pointer}
 <script>
 // Paste your Google Apps Script web app URL between the quotes:
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyf26NHekIPIK-CtXPaOTHTmpQu_AP9N17HFrL75tMcl4ZLtCSVbooFJn75bVoK7VER/exec";
-// Last date and time for responses (India time). Keep the same value in Apps Script.
-const CLOSE_AT = new Date("2026-12-24T17:00:00+05:30");
-const isClosed=()=>Date.now()>CLOSE_AT.getTime();
+// Last date comes from the Settings tab of the Google Sheet
+let CLOSE_AT=null, serverClosed=false;
+const isClosed=()=>serverClosed||(CLOSE_AT!==null&&Date.now()>CLOSE_AT.getTime());
 function closeForm(){f.hidden=true;$("done").hidden=false;$("done").innerHTML="<h2>Registration closed</h2>The last date for responses has passed. Please contact HR."}
 const DEPTS = ["Administration", "Civil & Structural", "Commercial", "Corporate Social Responsibility", "Electrical", "Electrical & Instrumentation", "Environment", "Finance & Accounts", "Human Resource", "Information Technology", "Instrumentation", "Logistics", "Mechanical", "Mining", "Nandyal Plant", "Operations", "Packing Plant", "Production & Process", "Projects", "Quality Control", "Safety", "Security", "Stores", "Technical Cell", "Waste Heat Recovery System", "Other"];
 const ACTS = {"Singing":["Solo","Duet","Group"],"Dancing":["Solo","Duet","Group"],"Mimicry":["Solo","Duet","Group"],"Magic":["Solo","Team"],"Instrument playing":["Solo","Team"],"Skit":["Team"],"Other stage activity":["Solo","Duet","Group","Team"]};
 const $=id=>document.getElementById(id), f=$("f"), val=n=>f.elements[n].value;
 const opt=(s,a)=>{s.length=0;s.add(new Option("Select",""));a.forEach(x=>s.add(new Option(x,x)))};
 opt(f.elements.dept,DEPTS);
-if(isClosed())closeForm();
-else document.querySelector("header").insertAdjacentHTML("beforeend","<div>Last date: "+CLOSE_AT.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"})+"</div>");
+fetch(SCRIPT_URL).then(r=>r.json()).then(j=>{
+  CLOSE_AT=j.close?new Date(j.close):null; serverClosed=!!j.closed;
+  if(isClosed())closeForm();
+  else if(CLOSE_AT) document.querySelector("header").insertAdjacentHTML("beforeend","<div>Last date: "+CLOSE_AT.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"})+"</div>");
+}).catch(()=>{});
 function addRow(){
   const d=document.createElement("div");d.className="row";
   d.innerHTML='<label>Performer name(s)<input type="text" class="pn" required></label><div class="two"><label>Activity<select class="pa" required></select></label><label>Type<select class="pt" required></select></label></div><button type="button" class="link">Remove</button>';
@@ -117,7 +120,9 @@ f.onsubmit=async e=>{
   $("send").disabled=true;$("send").textContent="Submitting...";
   try{
     const r=await fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify(data)});
-    if(!(await r.json()).ok)throw 0;
+    const j=await r.json();
+    if(j.closed){closeForm();return}
+    if(!j.ok)throw 0;
     f.hidden=true;$("done").hidden=false;scrollTo(0,0);
   }catch(err){m.textContent="Could not submit. Please check your internet and try again.";$("send").disabled=false;$("send").textContent="Submit"}
 };
